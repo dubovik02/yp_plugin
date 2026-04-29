@@ -1,4 +1,4 @@
-use std::{ffi::CString, fs::File, io::{BufReader, Read}};
+use std::{ffi::CString, fs::File, io::{BufReader, Read}, path::Path};
 
 use libloading::{Symbol, Library};
 
@@ -8,7 +8,7 @@ pub mod error;
 pub mod plugin_loader;
 
 pub struct ImagePluginInterface<'a> {
-    pub process_image: Symbol<'a, extern "C" fn(
+    pub process_image: Symbol<'a, unsafe extern "C" fn(
         width: u32,
         height: u32,
         rgba_data: *mut u8,
@@ -21,15 +21,16 @@ pub struct Plugin {
 }
 
 impl Plugin {
-    pub fn new(filename: &str) -> Result<Self, libloading::Error> {
+    pub unsafe fn new(filename: &Path) -> Result<Self, libloading::Error> {
         Ok(Plugin {
+            // SAFETY: Подгрузка функцию из файла библиотеки
             plugin: unsafe { Library::new(filename) }?,
         })
     }
     
-    pub fn interface(&self) -> Result<ImagePluginInterface<'_>, libloading::Error> {
+    pub unsafe fn interface(&self) -> Result<ImagePluginInterface<'_>, libloading::Error> {
         Ok(ImagePluginInterface {
-            // UNSAFE! Подгрузка функцию из dll по символу `process_image`
+            // SAFETY: Подгрузка функцию из dll по символу `process_image`
             process_image: unsafe { self.plugin.get("process_image") }?,
         })
     }

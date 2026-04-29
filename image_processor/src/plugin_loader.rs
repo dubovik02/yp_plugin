@@ -1,3 +1,5 @@
+use std::path::{Path};
+
 use crate::Plugin;
 
 pub struct PluginLoder {
@@ -16,8 +18,8 @@ impl PluginLoder {
         Self {  }
     }
 
-    pub fn load_library(&self, plugin_path: &str) -> Result<Plugin, libloading::Error> {
-        let plugin = Plugin::new(&plugin_path)?;
+    pub unsafe fn load_library(&self, plugin_path: &Path) -> Result<Plugin, libloading::Error> {
+        let plugin = unsafe { Plugin::new(plugin_path) }?;
         Ok(plugin)
     }
 }

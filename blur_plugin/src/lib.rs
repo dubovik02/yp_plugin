@@ -8,13 +8,13 @@ pub struct AlgProperties {
     iterations: u32,
 }
 
-/// UNSAFE!
+/// # SAFETY
 /// rgba_data - не нулевой указатель
 /// width - ширина изображения в пикселях. Целое, больше нуля
 /// height - высота изображения в пикселях. Целое, больше нуля
 /// params - не нулевая С-строка парметров, разделенных запятой (CSV-строка)
 #[unsafe(no_mangle)]
-extern "C" fn process_image(
+unsafe extern "C" fn process_image(
         width: u32,
         height: u32,
         rgba_data: *mut u8,
@@ -22,6 +22,7 @@ extern "C" fn process_image(
 ) {
 
     //Проверка параметров вызова
+    if rgba_data.is_null() { return };
     if !check_img_params(width, height) { return }; 
     let params = get_alg_params(params);
 
@@ -99,7 +100,7 @@ fn check_img_params(width: u32, height: u32) -> bool {
     
 }
 
-fn get_alg_params(params: *const c_char) -> AlgProperties {
+unsafe fn get_alg_params(params: *const c_char) -> AlgProperties {
 
     let def_props = AlgProperties {
         radius: DEFAULT_RADIUS,
@@ -109,7 +110,7 @@ fn get_alg_params(params: *const c_char) -> AlgProperties {
     let params_str = if params.is_null() {
         ""
     } else {
-        // UNSAFE! Требуется не нулевой указатель на валидную С-строку
+        // SAFETY: Требуется не нулевой указатель на валидную С-строку
         match unsafe { std::ffi::CStr::from_ptr(params) }.to_str() {
             Ok(params) => params,
             Err(_) => "",
@@ -143,4 +144,53 @@ fn get_alg_params(params: *const c_char) -> AlgProperties {
         Err(_) => def_props
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WIDTH: u32 = 3;
+    const HEIGHT: u32 = 3;
+    const RADIUS: u32 = 2;
+    const ITERATIONS: u32 = 2;
+    
+    const BASE_ARR: [u8; 36] = 
+    [
+        1, 119, 154, 126, 
+        2, 121, 155, 249, 
+        3, 121, 155, 255, 
+        4, 121, 155, 255, 
+        5, 121, 155, 255, 
+        6, 121, 155, 255, 
+        7, 121, 155, 255, 
+        8, 121, 155, 255,
+        9, 121, 155, 249,
+    ];
+
+    const BLUR_ARR:[u8; 36] = 
+    [
+        5, 120, 154, 239, 
+        5, 120, 154, 239, 
+        5, 120, 154, 239, 
+        5, 120, 154, 239, 
+        5, 120, 154, 239, 
+        5, 120, 154, 239, 
+        5, 120, 154, 239, 
+        5, 120, 154, 239, 
+        5, 120, 154, 239
+    ];
+
+
+    #[test]
+    fn test_blur() {
+
+        let blur_u8 = &BLUR_ARR.to_owned();
+
+        let mut arr = BASE_ARR.to_owned();
+        let arr = arr.as_mut_slice();
+
+        blur(arr, WIDTH, HEIGHT, RADIUS,ITERATIONS);
+        assert_eq!(arr, blur_u8);
+    }
 }

@@ -8,13 +8,13 @@ pub struct AlgProperties {
     pub vertical: bool,
 }
 
-/// UNSAFE!
+/// # SAFETY
 /// rgba_data - не нулевой указатель
 /// width - ширина изображения в пикселях. Целое, больше нуля
 /// height - высота изображения в пикселях. Целое, больше нуля
 /// params - не нулевая С-строка парметров, разделенных запятой (CSV-строка)
 #[unsafe(no_mangle)]
-extern "C" fn process_image(
+unsafe extern "C" fn process_image(
         width: u32,
         height: u32,
         rgba_data: *mut u8,
@@ -22,6 +22,7 @@ extern "C" fn process_image(
 ) {
 
     //Проверка параметров вызова - при неудаче плагин не работает
+    if rgba_data.is_null() { return };
     if !check_img_params(width, height) { return }; 
     let params = get_alg_params(params);
 
@@ -103,7 +104,7 @@ fn check_img_params(width: u32, height: u32) -> bool {
     
 }
 
-fn get_alg_params(params: *const c_char) -> AlgProperties {
+unsafe fn get_alg_params(params: *const c_char) -> AlgProperties {
 
     let def_props = AlgProperties {
         horizontal: DEFAULT_HOR_MIRRORING,
@@ -113,7 +114,7 @@ fn get_alg_params(params: *const c_char) -> AlgProperties {
     let params_str = if params.is_null() {
         ""
     } else {
-        // UNSAFE! Требуется не нулевой указатель на валидную С-строку
+        // SAFETY: Требуется не нулевой указатель на валидную С-строку
         match unsafe { std::ffi::CStr::from_ptr(params) }.to_str() {
             Ok(params) => params,
             Err(_) => "",
@@ -138,7 +139,6 @@ fn get_alg_params(params: *const c_char) -> AlgProperties {
 
     match params_arr[2].trim().parse::<bool>() {
         Ok(horizontal) => {
-            println!("{}", horizontal);
             match params_arr[3].trim().parse::<bool>() {
                 Ok(vertical) => AlgProperties {
                     horizontal,
@@ -150,4 +150,75 @@ fn get_alg_params(params: *const c_char) -> AlgProperties {
         Err(_) => def_props
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WIDTH: u32 = 3;
+    const HEIGHT: u32 = 3;
+    
+    const VERTICAL_ARR:[u8; 36] = 
+    [
+        7, 121, 155, 255,
+        8, 121, 155, 255, 
+        9, 121, 155, 249,
+        4, 121, 155, 255, 
+        5, 121, 155, 255, 
+        6, 121, 155, 255, 
+        1, 119, 154, 126,  
+        2, 121, 155, 249,
+        3, 121, 155, 255, 
+    ];
+
+    const BASE_ARR: [u8; 36] = 
+    [
+        1, 119, 154, 126, 
+        2, 121, 155, 249, 
+        3, 121, 155, 255, 
+        4, 121, 155, 255, 
+        5, 121, 155, 255, 
+        6, 121, 155, 255, 
+        7, 121, 155, 255, 
+        8, 121, 155, 255,
+        9, 121, 155, 249,
+    ];
+
+    const HORIZONTAL_ARR:[u8; 36] = 
+    [
+        3, 121, 155, 255,
+        2, 121, 155, 249,
+        1, 119, 154, 126, 
+        6, 121, 155, 255,
+        5, 121, 155, 255, 
+        4, 121, 155, 255, 
+        9, 121, 155, 249, 
+        8, 121, 155, 255,
+        7, 121, 155, 255,
+    ];
+
+    #[test]
+    fn test_horizontal_mirror() {
+
+        let horizontal_u8 = &HORIZONTAL_ARR.to_owned();
+
+        let mut arr = BASE_ARR.to_owned();
+        let arr = arr.as_mut_slice();
+
+        mirror_horizontal(arr, WIDTH, HEIGHT);
+        assert_eq!(arr, horizontal_u8);
+    }
+
+    #[test]
+    fn test_vertical_mirror() {
+
+        let vertical_u8 = &VERTICAL_ARR.to_owned();
+
+        let mut arr = BASE_ARR.to_owned();
+        let arr = arr.as_mut_slice();
+
+        mirror_vertical(arr, WIDTH, HEIGHT);
+        assert_eq!(arr, vertical_u8);
+    }
 }
